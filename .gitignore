@@ -1,0 +1,23 @@
+# Build and test outputs
+*.exe
+*.test
+*.prof
+*.out
+/bin/
+/dist/
+/coverage/
+
+# Local window captures
+/frame*.png
+/expanded.png
+/preview*.png
+
+# Editor and machine settings
+.idea/
+.vscode/
+*.swp
+Thumbs.db
+.DS_Store
+.env
+.env.*
+!.env.example

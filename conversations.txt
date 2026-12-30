@@ -1,0 +1,121 @@
+? 为什么缓存过期时数据库会突然变慢？
+! 同一个热门键过期后，大量请求同时回源，数据库连接池就会排队。
+! 可以让同一个键只发起一次查询，其余请求等待并共享结果。
+> v, err, _ := group.Do(key, func() (any, error) {
+>     return loadAndCache(key)
+> })
+? 怎么验证？
+! 让 100 个并发请求读取同一个冷键，统计实际查询次数。
+$ go test ./internal/cache -run TestCoalescing -v
+=== RUN   TestCoalescing
+    reads=100  database_calls=1
+--- PASS: TestCoalescing (0.03s)
+---
+? 订单列表翻到第 500 页就很慢，怎么改？
+! OFFSET 需要跳过前面的大量记录。可以保存上一页最后一行的时间和 ID。
+> SELECT id, created_at FROM orders
+> WHERE (created_at, id) < ($1, $2)
+> ORDER BY created_at DESC, id DESC LIMIT 30;
+? 两条记录的时间一样怎么办？
+! 用唯一的 id 决定先后。游标和索引都要包含这两列。
+> CREATE INDEX orders_cursor ON orders (created_at DESC, id DESC);
+---
+? 帮我分析接口延迟，平均值只有 21ms。
+! 先看慢请求集中在哪里。平均值会掩盖少数长时间等待的请求。
+> GET /feed     p50  12ms    p95  32ms    p99  812ms
+> DB pool wait  p50   0ms    p95   2ms    p99  774ms
+? 需要增加连接数吗？
+! 先对齐慢请求的 trace，检查事务里是否还在等待外部接口。
+! 如果有，把外部调用移出事务，再用相同并发量复测。
+---
+? 写一个 Python 函数，按首次出现的顺序去重。
+! 输入元素可哈希时，利用字典保留插入顺序的特性即可。
+> def unique(items):
+>     return list(dict.fromkeys(items))
+>
+> assert unique([3, 1, 3, 2]) == [3, 1, 2]
+? 如果输入是字典列表呢？
+! 按业务 ID 去重，用 setdefault 保留第一条记录。
+> by_id = {}
+> for row in rows:
+>     by_id.setdefault(row["id"], row)
+---
+? React 搜索框偶尔显示上一次的搜索结果。
+! 两次请求可能乱序返回。清理旧的 effect 时，忽略它之后返回的数据。
+> useEffect(() => {
+>   let active = true
+>   search(query).then(rows => {
+>     if (active) setRows(rows)
+>   })
+>   return () => { active = false }
+> }, [query])
+? 怎么复现这个问题？
+! 让第一次搜索延迟 800ms，第二次只等 50ms。最后应保留第二次结果。
+---
+? Go 服务关闭时怎么等正在处理的请求结束？
+! 给 HTTP 服务器一个有截止时间的上下文，让它停止接收新连接。
+> ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+> defer cancel()
+> if err := srv.Shutdown(ctx); err != nil {
+>     log.Printf("shutdown: %v", err)
+> }
+? 后台任务也会自动停止吗？
+! 不会。单独取消任务上下文，用 WaitGroup 等待工作协程退出。
+---
+? 给我总结一下这次构建失败的原因。
+! 编译已通过，失败发生在集成测试启动阶段。
+> ERROR  dial tcp 127.0.0.1:5432: connect: connection refused
+> INFO   database ready 1.8s later
+! 测试开始时 PostgreSQL 还没有接受连接。建议增加就绪检查。
+? 给出检查命令。
+$ docker compose exec db pg_isready -U orbit
+/var/run/postgresql:5432 - accepting connections
+$ go test ./integration -count=1
+ok    orbit/integration   2.318s
+---
+? 怎么找到 Go 程序里分配内存最多的函数？
+! 用基准测试生成内存采样文件，再按累计分配字节数排序。
+$ go test ./internal/cache -bench Get -memprofile heap.out
+PASS
+$ go tool pprof -top -alloc_space heap.out
+  flat      flat%    function
+  38.5MB    77.00%   encoding/json.Marshal
+  11.5MB    23.00%   bytes.growSlice
+? 下一步优化哪里？
+! 先看相同对象是否被重复编码。优化后用 benchmem 对比每次操作的分配量。
+---
+? 写个命令统计日志里出现最多的错误。
+! 按错误码分组，按数量降序取前五项。假设每行都是一个 JSON 对象。
+> Get-Content app.jsonl | ConvertFrom-Json |
+>   Where-Object level -eq ERROR |
+>   Group-Object code | Sort-Object Count -Descending |
+>   Select-Object -First 5 Count, Name
+? 文件太大呢？
+! 逐行累加到哈希表里，只保留每个错误码的计数。
+---
+? 帮我给重试逻辑加上随机退避。
+! 先计算等待时间上限，再从零到上限之间随机取值，减少集中重试。
+> function backoff(attempt: number) {
+>   const cap = Math.min(30000, 250 * 2 ** attempt)
+>   return Math.floor(Math.random() * cap)
+> }
+? 什么情况应该停止？
+! 设置最大尝试次数和总超时。参数错误直接返回，写操作先确认幂等性。
+---
+? 这个版本的发布说明怎么写？
+! 可以按使用者能感受到的变化来组织。
+> Orbit 1.5.0
+> + Added cursor pagination for order history
+> + Reduced duplicate database reads on cache misses
+> + Fixed stale search results after rapid input
+? 再补一条升级提示。
+! 先创建订单列表的复合索引，再部署新版 API。旧客户端暂时保留页码参数。
+---
+? 我想让每次测试都能复现随机数据。
+! 把随机数生成器作为依赖传入测试，固定种子，并在失败时打印种子。
+> rng := rand.New(rand.NewPCG(42, 7))
+> for i := 0; i < 1000; i++ {
+>     check(t, rng.IntN(4096))
+> }
+? 并行测试可以共享它吗？
+! 每个子测试创建独立的生成器，避免执行顺序影响结果。

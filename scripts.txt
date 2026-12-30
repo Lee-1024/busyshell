@@ -1,0 +1,364 @@
+$ @'
+def cache_key(user, page):
+    return f"feed:{user}:{page}"
+
+print(cache_key("alice", 3))
+'@ | Set-Content cache_key.py
+$ python cache_key.py
+feed:alice:3
+---
+$ @'
+from statistics import median
+samples = [12, 34, 19, 8, 41]
+print("p50:", median(samples), "ms")
+'@ | Set-Content latency.py
+$ python latency.py
+p50: 19 ms
+---
+$ @'
+package main
+
+import "fmt"
+
+func main() {
+    for i := 1; i <= 4; i++ {
+        fmt.Printf("worker %02d ready\n", i)
+    }
+}
+'@ | Set-Content handler.go
+$ go run handler.go
+worker 01 ready
+worker 02 ready
+worker 03 ready
+worker 04 ready
+---
+$ @'
+export function delay(attempt: number) {
+  const limit = 30000
+  return Math.min(limit, 250 * 2 ** attempt)
+}
+'@ | Set-Content retry.ts
+$ npx tsc --noEmit retry.ts
+$ git diff --stat -- retry.ts
+---
+$ @'
+const rows = [200, 404, 200, 503, 200]
+const ok = rows.filter(x => x < 400)
+console.log({ total: rows.length, ok: ok.length })
+'@ | Set-Content summary.mjs
+$ node summary.mjs
+{ total: 5, ok: 3 }
+---
+$ @'
+SELECT region, count(*) AS requests
+FROM access_log
+WHERE status >= 500
+GROUP BY region
+ORDER BY requests DESC;
+'@ | Set-Content recent.sql
+$ psql orbit -f recent.sql
+ region | requests
+--------+----------
+ west   |       19
+ east   |        4
+(2 rows)
+---
+$ @'
+fn main() {
+    let sizes = [128, 256, 512];
+    let total: i32 = sizes.iter().sum();
+    println!("bytes = {}", total);
+}
+'@ | Set-Content stats.rs
+$ rustc stats.rs
+$ .\stats.exe
+bytes = 896
+---
+$ @'
+class Probe {
+    public static void main(String[] args) {
+        System.out.println("JVM probe ready");
+    }
+}
+'@ | Set-Content Probe.java
+$ java Probe.java
+JVM probe ready
+---
+$ @'
+Get-Process | Sort-Object CPU -Descending |
+    Select-Object -First 3 Name, Id
+'@ | Set-Content report.ps1
+$ .\report.ps1
+Name          Id
+----          --
+Code        5912
+node       13048
+postgres    3720
+---
+$ @'
+type Props = { online: boolean }
+export function Status({ online }: Props) {
+  const label = online ? "Ready" : "Offline"
+  return <span role="status">{label}</span>
+}
+'@ | Set-Content Status.tsx
+$ npx prettier --write Status.tsx
+Status.tsx 38ms
+---
+$ @'
+.metrics {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+}
+'@ | Set-Content grid.css
+$ npx stylelint grid.css
+---
+$ @'
+services:
+  worker:
+    image: orbit-worker:dev
+    environment:
+      CONCURRENCY: "8"
+'@ | Set-Content worker.yaml
+$ docker compose -f worker.yaml config --services
+worker
+---
+$ @'
+for service in api db cache; do
+  echo "checking $service"
+  docker compose ps -q "$service"
+done
+'@ | Set-Content check.sh
+$ bash check.sh
+checking api
+a52b04e31a80
+checking db
+b01334f62acd
+checking cache
+8113c283fa82
+---
+$ @'
+def clamp(n):
+    return min(n, 100)
+
+def test_negative():
+    assert clamp(-1) == 0
+'@ | Set-Content test_limit.py
+$ pytest -q test_limit.py
+F                                             [100%]
+E   assert -1 == 0
+FAILED test_limit.py::test_negative
+$ (gc test_limit.py) -replace 'min\(n, 100\)', 'max(0, min(n, 100))' | sc test_limit.py
+$ pytest -q test_limit.py
+.                                             [100%]
+1 passed in 0.03s
+---
+$ @'
+events = %w[hit miss hit hit miss]
+puts events.tally
+'@ | Set-Content filter.rb
+$ ruby filter.rb
+{"hit"=>3, "miss"=>2}
+---
+$ @'
+syntax = "proto3";
+package orbit;
+message Event {
+  string id = 1;
+  int64 created_at = 2;
+}
+'@ | Set-Content events.proto
+$ protoc --python_out=. events.proto
+$ ls events_pb2.py -Name
+events_pb2.py
+---
+$ @'
+GET http://localhost:8080/health
+Accept: application/json
+'@ | Set-Content health.http
+$ curl.exe -i localhost:8080/health
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"status":"ok","redis":"ready"}
+---
+$ @'
+using System;
+using System.Linq;
+Console.WriteLine(Enumerable.Range(1, 10).Sum());
+'@ | Set-Content Counter.cs
+$ dotnet run --file Counter.cs
+55
+---
+$ @'
+#include <iostream>
+int main() {
+    int total = 0;
+    for (int i = 0; i < 10; ++i) total += i;
+    std::cout << total << std::endl;
+}
+'@ | Set-Content sum.cpp
+$ clang++ sum.cpp -o sum.exe
+$ .\sum.exe
+45
+---
+$ @'
+local hits = 97
+local misses = 3
+print(string.format("hit rate: %.1f%%", 100 * hits / (hits + misses)))
+'@ | Set-Content cache.lua
+$ lua cache.lua
+hit rate: 97.0%
+---
+$ kubectl get pods -n orbit
+NAME                     READY   STATUS    RESTARTS   AGE
+api-6df9cc9-b2jkg        1/1     Running   0          42m
+worker-5bf487-z9n2r      1/1     Running   1          39m
+$ kubectl rollout status deploy/api -n orbit
+Waiting for deployment "api" rollout to finish: 1 old replica pending termination...
+deployment "api" successfully rolled out
+---
+$ docker build -t orbit-api:dev .
+[+] Building 3.7s (8/8) FINISHED
+ => [internal] load build definition from Dockerfile
+ => [internal] load metadata for docker.io/library/golang:1.26
+ => CACHED [builder 2/4] WORKDIR /app
+ => [builder 3/4] COPY . .
+ => [builder 4/4] RUN go build -o /bin/api ./cmd/api
+ => exporting layers
+ => naming to docker.io/library/orbit-api:dev
+---
+$ npm --prefix web run test
+ RUN  v3.2.1
+ PASS src/components/Search.test.tsx (8 tests) 132ms
+ PASS src/hooks/useFeed.test.ts (5 tests) 27ms
+ PASS src/lib/format.test.ts (11 tests) 10ms
+ Test Files  3 passed (3)
+ Tests       24 passed (24)
+---
+$ curl.exe localhost:8090/health
+curl: (7) Failed to connect to localhost port 8090
+$ docker compose port api 8080
+0.0.0.0:8080
+$ curl.exe localhost:8080/health
+{"status":"ok","version":"a9e11bc"}
+---
+$ psql orbit -c 'EXPLAIN ANALYZE SELECT * FROM orders WHERE user_id=42'
+Seq Scan on orders (actual time=0.125..72.403 rows=18 loops=1)
+  Rows Removed by Filter: 437012
+$ psql orbit -c 'CREATE INDEX IF NOT EXISTS idx_user ON orders(user_id)'
+CREATE INDEX
+$ psql orbit -c 'EXPLAIN ANALYZE SELECT * FROM orders WHERE user_id=42'
+Index Scan using idx_user on orders (actual time=0.021..0.067 rows=18 loops=1)
+  Index Cond: (user_id = 42)
+Execution Time: 0.091 ms
+---
+$ go tool pprof -top cpu.prof
+File: api.exe
+Type: cpu
+Showing nodes accounting for 410ms, 82.00% of 500ms total
+      flat  flat%   sum%        cum   cum%
+     200ms 40.00% 40.00%      240ms 48.00%   encoding/json.Marshal
+     120ms 24.00% 64.00%      120ms 24.00%   runtime.memmove
+      90ms 18.00% 82.00%       90ms 18.00%   runtime.mallocgc
+---
+$ git diff -- internal/cache/store.go
+diff --git a/internal/cache/store.go b/internal/cache/store.go
+--- a/internal/cache/store.go
++++ b/internal/cache/store.go
+@@ -34,2 +34,3 @@
+-    return s.data[key], true
++    value, ok := s.data[key]
++    return value, ok
+ }
+$ go test ./internal/cache
+ok      orbit/internal/cache   0.158s
+---
+$ terraform plan -no-color
+module.api.local_file.config: Refreshing state...
+Terraform will perform the following actions:
+  # module.api.local_file.config will be created
+  + resource "local_file" "config" {
+      + filename = "./build/api.json"
+    }
+Plan: 1 to add, 0 to change, 0 to destroy.
+---
+$ mvn test -pl gateway
+[INFO] Scanning for projects...
+[INFO] Building gateway 1.4.0
+[INFO] Running dev.orbit.RouteTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0
+[INFO] BUILD SUCCESS
+[INFO] Total time:  2.519 s
+---
+$ cargo test --manifest-path agent/Cargo.toml
+   Compiling agent v0.8.0
+    Finished test profile in 1.73s
+     Running unittests src/lib.rs
+running 3 tests
+test tests::parse_frame ... ok
+test tests::skip_empty ... ok
+test tests::read_stream ... ok
+test result: ok. 3 passed; 0 failed
+---
+$ dotnet build tools/Exporter.csproj
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Exporter -> E:\src\orbit\tools\bin\Debug\net10.0\Exporter.dll
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+---
+$ alembic upgrade head
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade 4ca2 -> a71e, add audit columns
+$ alembic current
+a71e (head)
+---
+$ redis-cli SET orbit:health ready EX 60
+OK
+$ redis-cli TTL orbit:health
+(integer) 58
+$ redis-cli GET orbit:health
+"ready"
+---
+$ npx playwright test --project=chromium
+Running 4 tests using 2 workers
+  PASS  [chromium] home.spec.ts:12   renders landing page (712ms)
+  PASS  [chromium] feed.spec.ts:28   filters by date (1.3s)
+  PASS  [chromium] cart.spec.ts:19   updates quantity (890ms)
+  PASS  [chromium] auth.spec.ts:15   restores session (1.1s)
+  4 passed (3.6s)
+---
+$ python -m pip install -r tools/requirements.txt
+Requirement already satisfied: numpy in .venv/Lib/site-packages
+Collecting pandas
+  Using cached pandas-2.2.3-cp312-cp312-win_amd64.whl (11.5 MB)
+Installing collected packages: pandas
+Successfully installed pandas-2.2.3
+---
+$ gh run view 823461 --job 4192
+PASS build / windows-latest in 2m14s
+  PASS Set up job
+  PASS Checkout
+  PASS Restore Go module cache
+  PASS Run unit tests
+  PASS Upload artifact
+---
+$ Get-NetTCPConnection -State Listen | Select-Object -First 4
+LocalAddress   LocalPort   RemoteAddress   RemotePort   State
+------------   ---------   -------------   ----------   -----
+127.0.0.1      8080        0.0.0.0         0            Listen
+127.0.0.1      5432        0.0.0.0         0            Listen
+127.0.0.1      6379        0.0.0.0         0            Listen
+127.0.0.1      5173        0.0.0.0         0            Listen
+---
+$ go test -coverprofile=cover.out ./internal/...
+ok    orbit/internal/cache    0.314s   coverage: 92.1% of statements
+ok    orbit/internal/http     0.412s   coverage: 87.5% of statements
+$ go tool cover -func=cover.out | Select-Object -Last 3
+orbit/internal/http/router.go:28:     ServeHTTP     90.0%
+orbit/internal/http/router.go:61:     recoverPanic  75.0%
+total:                                (statements)  89.7%
